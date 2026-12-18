@@ -191,6 +191,7 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
 .waiter .w-sec { font: 800 1.1rem var(--font); letter-spacing: .12em; text-transform: uppercase; color: var(--red); margin: 18px 0 6px; border-bottom: 3px solid var(--red); padding-bottom: 4px; }
 .waiter .w-line { font: 800 clamp(1.7rem, 7.5vw, 3rem)/1.2 var(--font); margin: 8px 0; display: flex; gap: .4em; }
 .waiter .w-line .n { color: var(--brown); min-width: 1.6em; }
+.waiter .w-names { display: block; font: 600 clamp(1rem, 4.4vw, 1.5rem)/1.3 var(--font); color: var(--muted); margin-top: 2px; }
 .waiter .w-total { font: 800 clamp(1.4rem, 6vw, 2.2rem) var(--font); margin-top: 20px; padding-top: 10px; border-top: 3px solid var(--ink); }
 .w-foot { margin-top: 20px; display: flex; justify-content: center; }
 .w-foot .btn { max-width: 360px; }
@@ -437,8 +438,11 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       var sec = sections[it.take ? 1 : 0];
       var name = drinkName(it);
       var line = sec.lines.filter(function (l) { return l.name === name; })[0];
-      if (!line) { line = { name: name, qty: 0, sample: it }; sec.lines.push(line); }
+      if (!line) { line = { name: name, qty: 0, sample: it, people: {} }; sec.lines.push(line); }
       line.qty += it.qty;
+      var who = (it.name || '').trim(), k = who.toLowerCase();
+      if (!line.people[k]) line.people[k] = { who: who, qty: 0 };
+      line.people[k].qty += it.qty;
       sec.total += it.qty;
     });
     sections.forEach(function (s) {
@@ -448,22 +452,32 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     return { sections: active, total: sections[0].total + sections[1].total };
   }
 
+  // Who ordered a summary line, e.g. "Ali ×2, Bob, 1 no name" ('' if nobody gave a name).
+  function peopleText(line) {
+    var named = [], unnamed = 0;
+    Object.keys(line.people).forEach(function (k) {
+      var p = line.people[k];
+      if (!k) unnamed = p.qty; else named.push(p);
+    });
+    if (!named.length) return '';
+    named.sort(function (a, b) { return a.who.toLowerCase().localeCompare(b.who.toLowerCase()); });
+    var parts = named.map(function (p) { return p.who + (p.qty > 1 ? ' ×' + p.qty : ''); });
+    if (unnamed) parts.push(unnamed + ' no name');
+    return parts.join(', ');
+  }
+
+  // "By person" rows: one per person per drink, sorted by drink (Kopi → Teh → Cham), then by name.
   function buildByPerson(items) {
-    var map = {}, order = [];
+    var rows = [];
     items.forEach(function (it) {
       var who = (it.name || '').trim();
-      var k = who.toLowerCase();
-      if (!map[k]) { map[k] = { who: who, drinks: [] }; order.push(k); }
-      map[k].drinks.push(it);
+      var row = rows.filter(function (r) { return r.who.toLowerCase() === who.toLowerCase() && drinkName(r.drink) === drinkName(it); })[0];
+      if (row) row.qty += it.qty;
+      else rows.push({ who: who, qty: it.qty, drink: it });
     });
-    order.sort(function (a, b) {
-      if (!a) return 1; if (!b) return -1;
-      return a.localeCompare(b);
-    });
-    return order.map(function (k) {
-      var p = map[k];
-      p.drinks = p.drinks.slice().sort(compareDrinks);
-      return p;
+    return rows.sort(function (a, b) {
+      return compareDrinks(a.drink, b.drink) || drinkName(a.drink).localeCompare(drinkName(b.drink)) ||
+        (!a.who) - (!b.who) || a.who.toLowerCase().localeCompare(b.who.toLowerCase());
     });
   }
 
@@ -472,10 +486,8 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   function summaryText(items, view) {
     var out = [];
     if (view === 'person') {
-      buildByPerson(items).forEach(function (p) {
-        p.drinks.forEach(function (d) {
-          out.push((p.who || '(no name)') + ' — ' + (d.qty > 1 ? d.qty + ' × ' : '') + drinkName(d));
-        });
+      buildByPerson(items).forEach(function (r) {
+        out.push((r.who || '(no name)') + ' — ' + (r.qty > 1 ? r.qty + ' × ' : '') + drinkName(r.drink));
       });
       out.push('');
       out.push('Total: ' + plural(totalQty(items)));
@@ -741,15 +753,13 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       });
       box.appendChild(el('div', { class: 'total', text: 'Total: ' + plural(s.total) }));
     } else {
-      buildByPerson(state.items).forEach(function (p) {
-        p.drinks.forEach(function (d) {
-          box.appendChild(el('div', { class: 'line' }, [
-            el('span', { class: 't' }, [
-              el('span', { class: 'person', text: p.who || '(no name)' }), ' — ',
-              (d.qty > 1 ? d.qty + ' × ' : '') + drinkName(d)
-            ])
-          ]));
-        });
+      buildByPerson(state.items).forEach(function (r) {
+        box.appendChild(el('div', { class: 'line' }, [
+          el('span', { class: 't' }, [
+            el('span', { class: 'person', text: r.who || '(no name)' }), ' — ',
+            (r.qty > 1 ? r.qty + ' × ' : '') + drinkName(r.drink)
+          ])
+        ]));
       });
       box.appendChild(el('div', { class: 'total', text: 'Total: ' + plural(totalQty(state.items)) }));
     }
@@ -758,24 +768,19 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
 
   function openWaiter() {
     var body = $('waiterBody'); body.innerHTML = '';
-    if (state.view === 'person') {
-      buildByPerson(state.items).forEach(function (p) {
-        body.appendChild(el('div', { class: 'w-sec', text: p.who || '(no name)' }));
-        p.drinks.forEach(function (d) {
-          body.appendChild(el('div', { class: 'w-line' }, [el('span', { class: 'n', text: d.qty + '×' }), el('span', { text: drinkName(d) })]));
-        });
+    // Always by drink, whichever tab is open: the waiter needs drinks and quantities.
+    var s = buildSummary(state.items);
+    s.sections.forEach(function (sec) {
+      body.appendChild(el('div', { class: 'w-sec', text: sec.title + ' · ' + sec.total }));
+      sec.lines.forEach(function (l) {
+        var who = peopleText(l);
+        body.appendChild(el('div', { class: 'w-line' }, [
+          el('span', { class: 'n', text: l.qty + '×' }),
+          el('span', {}, [l.name, who ? el('span', { class: 'w-names', text: who }) : null])
+        ]));
       });
-      body.appendChild(el('div', { class: 'w-total', text: 'Total: ' + plural(totalQty(state.items)) }));
-    } else {
-      var s = buildSummary(state.items);
-      s.sections.forEach(function (sec) {
-        body.appendChild(el('div', { class: 'w-sec', text: sec.title + ' · ' + sec.total }));
-        sec.lines.forEach(function (l) {
-          body.appendChild(el('div', { class: 'w-line' }, [el('span', { class: 'n', text: l.qty + '×' }), el('span', { text: l.name })]));
-        });
-      });
-      body.appendChild(el('div', { class: 'w-total', text: 'Total: ' + plural(s.total) }));
-    }
+    });
+    body.appendChild(el('div', { class: 'w-total', text: 'Total: ' + plural(s.total) }));
     var ov = $('waiterOv'); ov.classList.add('open');
     document.body.style.overflow = 'hidden';
     if (ov.requestFullscreen) ov.requestFullscreen().catch(function () {});
