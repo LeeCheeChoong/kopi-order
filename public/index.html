@@ -94,30 +94,25 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
 
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
 .card-head > h2 { margin: 0; font: 700 1.2rem/1.2 var(--serif); color: var(--brown); }
-.head-toggle { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.head-toggle label { font-weight: 700; font-size: .95rem; cursor: pointer; white-space: nowrap; min-width: 4.6em; text-align: right; }
-.head-toggle.off label { color: var(--muted); font-weight: 600; cursor: default; }
-.switch:disabled { opacity: .4; cursor: not-allowed; }
 .card-head > h2 { white-space: nowrap; }
-/* Very narrow phones: keep "Drink builder", the size label and the switch on one line. */
+.card-head:has(#sizeSeg) { min-height: 50px; } /* no jump when the selector swaps to "Standard size" */
+/* Cup size: a two-option selector [Small | Big] on the Drink builder line. */
+.size-seg { display: flex; flex: 0 0 auto; gap: 3px; padding: 3px; border-radius: 12px; background: var(--chip); }
+.seg {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
+  font-size: .95rem; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s;
+}
+.seg svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.seg[aria-checked="true"] { background: var(--chip-on); color: var(--chip-on-ink); }
+.seg:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.size-std { flex: 0 0 auto; color: var(--muted); font-size: .85rem; font-weight: 600; white-space: nowrap; }
+/* Very narrow phones: keep "Drink builder" and the selector on one line. */
 @media (max-width: 350px) {
-  .card-head, .head-toggle { gap: 6px; }
-  .head-toggle label { font-size: .85rem; }
-  .head-toggle .switch { width: 64px; }
-  .head-toggle .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .card-head { gap: 6px; }
+  .seg { padding: 0 9px; font-size: .85rem; }
+  .seg svg { display: none; }
 }
-.switch {
-  flex: 0 0 auto; position: relative; width: 74px; height: 44px; border-radius: 999px;
-  border: 2px solid var(--line); background: var(--chip); cursor: pointer; padding: 0;
-  -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s;
-}
-.switch::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 34px; height: 34px; border-radius: 50%;
-  background: #fffaf0; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s;
-}
-.switch[aria-checked="true"] { background: var(--chip-on); border-color: var(--chip-on); }
-.switch[aria-checked="true"]::after { transform: translateX(30px); }
-.switch:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 
 .preview {
   position: sticky; top: 0; z-index: 5;
@@ -225,10 +220,11 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   <section class="card" aria-labelledby="h-builder">
     <div class="card-head">
       <h2 id="h-builder">Drink builder</h2>
-      <div class="head-toggle">
-        <label for="sizeSwitch" id="sizeLabel">Small</label>
-        <button type="button" class="switch" id="sizeSwitch" role="switch" aria-checked="false" aria-label="Big cup"></button>
+      <div class="size-seg" id="sizeSeg" role="radiogroup" aria-label="Cup size">
+        <button type="button" class="seg" role="radio" data-size="Small" aria-checked="true"><svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1.5 3h9l-1.2 9.5h-6.6z"/></svg>Small</button>
+        <button type="button" class="seg" role="radio" data-size="Big" aria-checked="false"><svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true"><path d="M1.5 3h13l-1.6 15.5H3.1z"/></svg>Big</button>
       </div>
+      <span class="size-std" id="sizeStd" hidden>Standard size</span>
     </div>
 
     <div class="label" id="lbl-quick">Common orders</div>
@@ -400,10 +396,14 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
 
   // [Size], [Drink][-C | -O] [Extra] [Strength] [Sweetness] [Peng] [Da Bao]
   // e.g. "Big, Kopi-C Siew Dai", "Small, Teh-O", "Kopi-O Kosong Peng Da Bao".
+  // "Small" is the default, so it is only said once some drink in the order is Big.
+  function orderHasBig() { return state.items.some(function (it) { return it.size === 'Big'; }); }
+  function sizeWord(d) { return d.size === 'Big' || (d.size === 'Small' && orderHasBig()) ? d.size : ''; }
   function drinkName(d) {
     var base = DRINK_WORD[d.drink] + (d.milk ? '-' + d.milk : '');
     var rest = [base, d.extra, d.strength, d.sweet, d.temp, d.take].filter(Boolean).join(' ');
-    return d.size ? d.size + ', ' + rest : rest;
+    var size = sizeWord(d);
+    return size ? size + ', ' + rest : rest;
   }
 
   function describe(d) {
@@ -412,7 +412,7 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     if (d.extra === 'Halia') base = 'ginger tea';
     if (d.extra === 'Gu You') base = 'coffee with butter';
     var adj = [];
-    if (d.size) adj.push(d.size.toLowerCase());
+    if (sizeWord(d)) adj.push(sizeWord(d).toLowerCase());
     var str = { Gao: 'thick', Po: 'thin', 'Di Lo': 'extra-thick' }[d.strength];
     if (str) adj.push(str);
     adj.push(d.temp === 'Peng' ? 'iced' : 'hot');
@@ -615,11 +615,14 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       hint.textContent = msg; hint.hidden = !msg; hint.classList.toggle('warn', warn);
     });
     var hasSize = sizeApplies(d);
-    $('sizeSwitch').setAttribute('aria-checked', String(d.size === 'Big'));
-    $('sizeSwitch').disabled = !hasSize;
-    $('sizeSwitch').title = hasSize ? '' : (d.take ? 'Da bao: standard size' : 'Iced: standard size');
-    $('sizeLabel').textContent = hasSize ? d.size : 'Standard';
-    $('sizeLabel').parentNode.classList.toggle('off', !hasSize);
+    $('sizeSeg').hidden = !hasSize;
+    $('sizeStd').hidden = hasSize;
+    $('sizeStd').title = d.take ? 'Da bao: standard size' : 'Iced: standard size';
+    Array.prototype.forEach.call($('sizeSeg').querySelectorAll('.seg'), function (b) {
+      var on = b.getAttribute('data-size') === d.size;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
     $('pvName').textContent = drinkName(d);
     $('pvDesc').textContent = describe(d);
     $('person').value = state.name;
@@ -832,8 +835,15 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     $('addBtn').onclick = addOrUpdate;
     $('cancelEdit').onclick = function () { resetBuilder(); save(); renderAll(); };
     $('resetBtn').onclick = function () { state.builder = normalize(defaults()).drink; state.qty = 1; save(); renderBuilder(); };
-    $('sizeSwitch').onclick = function () {
-      if (sizeApplies(state.builder)) setOption('size', state.builder.size === 'Big' ? 'Small' : 'Big');
+    $('sizeSeg').onclick = function (e) {
+      var b = e.target.closest('.seg');
+      if (b && sizeApplies(state.builder)) setOption('size', b.getAttribute('data-size'));
+    };
+    $('sizeSeg').onkeydown = function (e) {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0 || !sizeApplies(state.builder)) return;
+      e.preventDefault();
+      setOption('size', state.builder.size === 'Big' ? 'Small' : 'Big');
+      $('sizeSeg').querySelector('[aria-checked="true"]').focus();
     };
     $('genBtn').onclick = function () {
       state.showSummary = true; save(); renderSummary();
