@@ -398,10 +398,10 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     return { drink: out, notes: notes };
   }
 
-  // [Size], [Drink][-C | O] [Extra] [Strength] [Sweetness] [Peng] [Da Bao]
-  // e.g. "Big, Kopi-C Siew Dai", "Small, Teh O", "Kopi-C Peng Da Bao".
+  // [Size], [Drink][-C | -O] [Extra] [Strength] [Sweetness] [Peng] [Da Bao]
+  // e.g. "Big, Kopi-C Siew Dai", "Small, Teh-O", "Kopi-O Kosong Peng Da Bao".
   function drinkName(d) {
-    var base = DRINK_WORD[d.drink] + (d.milk === 'C' ? '-C' : d.milk ? ' ' + d.milk : '');
+    var base = DRINK_WORD[d.drink] + (d.milk ? '-' + d.milk : '');
     var rest = [base, d.extra, d.strength, d.sweet, d.temp, d.take].filter(Boolean).join(' ');
     return d.size ? d.size + ', ' + rest : rest;
   }
