@@ -92,10 +92,18 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
 .quick { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .quick .chip { flex: 0 0 auto; min-width: 0; white-space: nowrap; background: transparent; border-color: var(--brown-2); }
 
-.setting { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
-.setting .s-text { flex: 1 1 auto; min-width: 0; }
-.setting .s-title { font-weight: 700; }
-.setting .s-sub { font-size: .82rem; color: var(--muted); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.card-head > h2 { margin: 0; font: 700 1.2rem/1.2 var(--serif); color: var(--brown); }
+.head-toggle { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.head-toggle label { font-weight: 700; font-size: .95rem; cursor: pointer; white-space: nowrap; }
+.card-head > h2 { white-space: nowrap; }
+/* Very narrow phones: keep "Drink builder", "Cup sizes" and the switch on one line. */
+@media (max-width: 350px) {
+  .card-head, .head-toggle { gap: 6px; }
+  .head-toggle label { font-size: .85rem; }
+  .head-toggle .switch { width: 64px; }
+  .head-toggle .switch[aria-checked="true"]::after { transform: translateX(20px); }
+}
 .switch {
   flex: 0 0 auto; position: relative; width: 74px; height: 44px; border-radius: 999px;
   border: 2px solid var(--line); background: var(--chip); cursor: pointer; padding: 0;
@@ -103,7 +111,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
 }
 .switch::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 34px; height: 34px; border-radius: 50%;
-  background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s;
+  background: #fffaf0; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s;
 }
 .switch[aria-checked="true"] { background: var(--chip-on); border-color: var(--chip-on); }
 .switch[aria-checked="true"]::after { transform: translateX(30px); }
@@ -212,16 +220,14 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
 </header>
 
 <main>
-  <section class="card setting">
-    <div class="s-text">
-      <div class="s-title" id="lbl-sizes">Cup sizes</div>
-      <div class="s-sub">Turn on if the shop has Small &amp; Large cups (e.g. Ya Kun, Fun Toast)</div>
-    </div>
-    <button type="button" class="switch" id="sizesSwitch" role="switch" aria-checked="false" aria-labelledby="lbl-sizes"></button>
-  </section>
-
   <section class="card" aria-labelledby="h-builder">
-    <h2 id="h-builder">Drink builder</h2>
+    <div class="card-head">
+      <h2 id="h-builder">Drink builder</h2>
+      <div class="head-toggle">
+        <label for="sizesSwitch" id="lbl-sizes">Cup sizes</label>
+        <button type="button" class="switch" id="sizesSwitch" role="switch" aria-checked="false" aria-labelledby="lbl-sizes"></button>
+      </div>
+    </div>
 
     <div class="label" id="lbl-quick">Common orders</div>
     <div class="quick" id="quick" role="group" aria-labelledby="lbl-quick"></div>
