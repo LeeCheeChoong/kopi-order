@@ -92,6 +92,23 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
 .quick { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .quick .chip { flex: 0 0 auto; min-width: 0; white-space: nowrap; background: transparent; border-color: var(--brown-2); }
 
+.setting { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.setting .s-text { flex: 1 1 auto; min-width: 0; }
+.setting .s-title { font-weight: 700; }
+.setting .s-sub { font-size: .82rem; color: var(--muted); }
+.switch {
+  flex: 0 0 auto; position: relative; width: 74px; height: 44px; border-radius: 999px;
+  border: 2px solid var(--line); background: var(--chip); cursor: pointer; padding: 0;
+  -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s;
+}
+.switch[aria-checked="true"] { background: var(--chip-on); border-color: var(--chip-on); }
+.switch[aria-checked="true"]::after { transform: translateX(30px); }
+.switch:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+
 .preview {
   position: sticky; top: 0; z-index: 5;
   background: var(--card); border: 2px solid var(--brown); border-radius: var(--radius);
@@ -194,6 +211,14 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
 </header>
 
 <main>
+  <section class="card setting">
+    <div class="s-text">
+      <div class="s-title" id="lbl-sizes">Cup sizes</div>
+      <div class="s-sub">Turn on if the shop has Small &amp; Large cups (e.g. Ya Kun, Fun Toast)</div>
+    </div>
+    <button type="button" class="switch" id="sizesSwitch" role="switch" aria-checked="false" aria-labelledby="lbl-sizes"></button>
+  </section>
+
   <section class="card" aria-labelledby="h-builder">
     <h2 id="h-builder">Drink builder</h2>
 
@@ -311,6 +336,11 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       { v: '',       word: 'Dine-in', sub: 'default' },
       { v: 'Da Bao', word: 'Da Bao', sub: 'takeaway' }
     ],
+    // Only used when the "Cup sizes" switch is on, and only for hot dine-in drinks.
+    size: [
+      { v: 'Small', word: 'Small', sub: 'default' },
+      { v: 'Large', word: 'Large', sub: '' }
+    ],
     extra: [
       { v: '',       word: 'None', sub: '' },
       { v: 'Tarik',  word: 'Tarik', sub: 'pulled', only: 'teh' },
@@ -320,13 +350,16 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   };
   var GROUPS = [
     ['drink', 'Drink'], ['milk', 'Milk'], ['extra', 'Extra'], ['strength', 'Strength'],
-    ['sweet', 'Sweetness'], ['temp', 'Temperature'], ['take', 'Dine-in / Da Bao']
+    ['sweet', 'Sweetness'], ['temp', 'Temperature'], ['take', 'Dine-in / Da Bao'], ['size', 'Cup size']
   ];
   var DRINK_WORD = { kopi: 'Kopi', teh: 'Teh', cham: 'Cham' };
 
   function defaults() {
-    return { drink: 'kopi', milk: '', extra: '', strength: '', sweet: '', temp: '', take: '' };
+    return { drink: 'kopi', milk: '', extra: '', strength: '', sweet: '', temp: '', take: '', size: '' };
   }
+
+  // A drink gets a cup size only when sizes are on and it is hot and dine-in.
+  function sizeApplies(d) { return !!state.cupSizes && !d.temp && !d.take; }
 
   // Is option value `v` of group `g` allowed given drink state `d`?
   function allowed(g, v, d) {
@@ -344,18 +377,21 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     var notes = [];
     if (!DRINK_WORD[out.drink]) out.drink = 'kopi';
     Object.keys(OPTIONS).forEach(function (g) {
-      if (g === 'drink') return;
+      if (g === 'drink' || g === 'size') return;
       var ok = OPTIONS[g].some(function (o) { return o.v === out[g]; });
       if (!ok) out[g] = '';
     });
     if (!allowed('sweet', out.sweet, out)) { out.sweet = ''; notes.push('kosong'); }
     if (!allowed('extra', out.extra, out)) { out.extra = ''; notes.push('extra'); }
+    // Size: removed for iced / da bao / sizes off; Small when it applies and none is set.
+    if (!sizeApplies(out)) out.size = '';
+    else if (out.size !== 'Large') out.size = 'Small';
     return { drink: out, notes: notes };
   }
 
-  // [Drink] [Milk] [Extra] [Strength] [Sweetness] [Peng] [Da Bao]
+  // [Size] [Drink] [Milk] [Extra] [Strength] [Sweetness] [Peng] [Da Bao]
   function drinkName(d) {
-    return [DRINK_WORD[d.drink], d.milk, d.extra, d.strength, d.sweet, d.temp, d.take]
+    return [d.size, DRINK_WORD[d.drink], d.milk, d.extra, d.strength, d.sweet, d.temp, d.take]
       .filter(Boolean).join(' ');
   }
 
@@ -365,6 +401,7 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     if (d.extra === 'Halia') base = 'ginger tea';
     if (d.extra === 'Gu You') base = 'coffee with butter';
     var adj = [];
+    if (d.size) adj.push(d.size.toLowerCase());
     var str = { Gao: 'thick', Po: 'thin', 'Di Lo': 'extra-thick' }[d.strength];
     if (str) adj.push(str);
     adj.push(d.temp === 'Peng' ? 'iced' : 'hot');
@@ -382,7 +419,7 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     return 99;
   }
   function compareDrinks(a, b) {
-    var keys = ['drink', 'milk', 'extra', 'strength', 'sweet', 'temp', 'take'];
+    var keys = ['drink', 'milk', 'extra', 'strength', 'sweet', 'temp', 'take', 'size'];
     for (var i = 0; i < keys.length; i++) {
       var d = rank(keys[i], a[keys[i]]) - rank(keys[i], b[keys[i]]);
       if (d) return d;
@@ -462,12 +499,13 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   var KEY = 'kopi-order-v1';
   var state = {
     builder: defaults(), name: '', qty: 1,
-    items: [], editingId: null, view: 'drink', showSummary: false, nextId: 1
+    items: [], editingId: null, view: 'drink', showSummary: false, nextId: 1, cupSizes: false
   };
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (!s) return;
+      state.cupSizes = s.cupSizes === true; // set first: normalize() depends on it
       state.builder = normalize(s.builder || {}).drink;
       state.name = typeof s.name === 'string' ? s.name : '';
       state.qty = clampQty(s.qty);
@@ -536,6 +574,10 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       var fs = document.querySelector('[data-group="' + g + '"]');
       var chips = fs.querySelector('.chips'); chips.innerHTML = '';
       var opts = OPTIONS[g];
+      if (g === 'size') {
+        fs.hidden = !state.cupSizes;
+        if (!sizeApplies(d)) opts = [];
+      }
       if (g === 'extra') opts = opts.filter(function (o) { return !o.only || o.only === d.drink; });
       opts.forEach(function (o) {
         var ok = allowed(g, o.v, d);
@@ -550,11 +592,15 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
       var hint = fs.querySelector('[data-hint]');
       var msg = '', warn = false;
       if (g === 'sweet' && !d.milk) { msg = 'Kosong (no sugar) only works with O or C — condensed milk is already sweet.'; }
+      if (g === 'size' && state.cupSizes && !sizeApplies(d)) {
+        msg = d.take ? 'Da bao: standard size' : 'Iced: standard size';
+      }
       if (g === 'extra') {
         msg = d.drink === 'cham' ? 'No extras for Cham.' : d.drink === 'teh' ? 'Tarik = pulled & frothy, Halia = ginger.' : 'Gu You = a knob of butter in the kopi.';
       }
       hint.textContent = msg; hint.hidden = !msg; hint.classList.toggle('warn', warn);
     });
+    $('sizesSwitch').setAttribute('aria-checked', String(!!state.cupSizes));
     $('pvName').textContent = drinkName(d);
     $('pvDesc').textContent = describe(d);
     $('person').value = state.name;
@@ -580,19 +626,20 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   function renderQuick() {
     var q = $('quick');
     QUICK.forEach(function (preset) {
-      var d = normalize(preset).drink;
+      var label = drinkName(Object.assign(normalize(preset).drink, { size: '' }));
       q.appendChild(el('button', {
         type: 'button', class: 'chip',
         onclick: function () {
+          var d = normalize(preset).drink;
           state.builder = d; save(); renderBuilder();
           toast(drinkName(d) + ' selected — tap Add to order');
         }
-      }, [el('b', { text: drinkName(d) })]));
+      }, [el('b', { text: label })]));
     });
   }
 
   function resetBuilder() {
-    state.builder = defaults(); state.qty = 1; state.name = ''; state.editingId = null;
+    state.builder = normalize(defaults()).drink; state.qty = 1; state.name = ''; state.editingId = null;
   }
 
   function addOrUpdate() {
@@ -609,6 +656,14 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     // Keep drink options for the next person (often the same), clear name & qty.
     state.editingId = null; state.name = ''; state.qty = 1;
     save(); renderAll();
+  }
+
+  function setCupSizes(on) {
+    state.cupSizes = on;
+    state.items = state.items.map(function (it) { return normalize(it).drink; });
+    state.builder = normalize(state.builder).drink;
+    save(); renderAll();
+    toast(on ? 'Cup sizes on — hot dine-in drinks set to Small' : 'Cup sizes off');
   }
 
   /* ---------- Order list ---------- */
@@ -758,7 +813,8 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     $('qtyPlus').onclick = function () { state.qty = clampQty(state.qty + 1); save(); renderBuilder(); };
     $('addBtn').onclick = addOrUpdate;
     $('cancelEdit').onclick = function () { resetBuilder(); save(); renderAll(); };
-    $('resetBtn').onclick = function () { state.builder = defaults(); state.qty = 1; save(); renderBuilder(); };
+    $('resetBtn').onclick = function () { state.builder = normalize(defaults()).drink; state.qty = 1; save(); renderBuilder(); };
+    $('sizesSwitch').onclick = function () { setCupSizes(!state.cupSizes); };
     $('genBtn').onclick = function () {
       state.showSummary = true; save(); renderSummary();
       $('summaryCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -792,7 +848,8 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
   // Exposed for testing only.
   window.KopiOrder = {
     drinkName: drinkName, describe: describe, normalize: normalize, allowed: allowed,
-    buildSummary: buildSummary, buildByPerson: buildByPerson, summaryText: summaryText, state: function () { return state; }
+    buildSummary: buildSummary, buildByPerson: buildByPerson, summaryText: summaryText, state: function () { return state; },
+    setCupSizes: setCupSizes
   };
 
   init();
