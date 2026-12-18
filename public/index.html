@@ -642,12 +642,25 @@ ul.list li.editing { background: color-mix(in srgb, var(--red) 10%, transparent)
     state.builder = normalize(defaults()).drink; state.qty = 1; state.name = ''; state.editingId = null;
   }
 
+  // Same drink (every option, including size) for the same person (ignoring case)?
+  function sameLine(a, b) {
+    return drinkName(a) === drinkName(b) &&
+      (a.name || '').trim().toLowerCase() === (b.name || '').trim().toLowerCase();
+  }
+
   function addOrUpdate() {
     var d = normalize(state.builder).drink;
     d.name = state.name.trim(); d.qty = state.qty;
-    if (state.editingId != null) {
-      var idx = state.items.findIndex(function (it) { return it.id === state.editingId; });
-      if (idx >= 0) { d.id = state.editingId; state.items[idx] = d; toast('Updated: ' + drinkName(d)); }
+    var editId = state.editingId;
+    // An identical line already in the order (other than the one being edited) gets the quantity added.
+    var match = state.items.filter(function (it) { return it.id !== editId && sameLine(it, d); })[0];
+    if (match) {
+      match.qty = clampQty(match.qty + d.qty);
+      if (editId != null) state.items = state.items.filter(function (it) { return it.id !== editId; });
+      toast((match.name ? match.name + ': ' : '') + drinkName(match) + ' now ×' + match.qty);
+    } else if (editId != null) {
+      var idx = state.items.findIndex(function (it) { return it.id === editId; });
+      if (idx >= 0) { d.id = editId; state.items[idx] = d; toast('Updated: ' + drinkName(d)); }
     } else {
       d.id = state.nextId++;
       state.items.push(d);
